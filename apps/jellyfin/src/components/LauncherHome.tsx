@@ -12,15 +12,13 @@ function hiddenRecent(): string[] { try { const value = JSON.parse(localStorage.
 export function LauncherHome({ services, open, add, jellyfin, navigation }: { services: LauncherService[]; open: (s: LauncherService) => void; add: () => void; jellyfin: (i: JellyfinItem) => void; navigation: boolean }) {
   const [history, setHistory] = useState<Recent[]>([]), [resume, setResume] = useState<Recent[]>([]), [hidden, setHidden] = useState(hiddenRecent)
   const [featured, setFeatured] = useState<Recent>(), [previous, setPrevious] = useState<Recent>(), [error, setError] = useState('')
-  const lastFocus = useRef(''), [revision, setRevision] = useState(0)
+  const lastFocus = useRef('')
   useEffect(() => {
     const api = window.jellyfinDesktop?.history
     let active = true
     const refresh = () => { void api?.state().then(s => { if (active) setHistory(s.entries.map(fromService)) }).catch(() => undefined) }
     refresh(); const unsubscribe = api?.subscribe(refresh)
-    const clear = () => { setHidden([]); setRevision(n => n + 1) }
-    window.addEventListener('valvefin:history-clear', clear)
-    return () => { active = false; unsubscribe?.(); window.removeEventListener('valvefin:history-clear', clear) }
+    return () => { active = false; unsubscribe?.() }
   }, [])
   useEffect(() => {
     let active = true
@@ -34,7 +32,7 @@ export function LauncherHome({ services, open, add, jellyfin, navigation }: { se
       }).catch(() => { if (active) setResume([]) }).finally(() => clearTimeout(timeout))
     }, 100)
     return () => { active = false; clearTimeout(timer) }
-  }, [revision])
+  }, [])
   const recent = [...history, ...resume.filter(r => r.timestamp > 0 && !hidden.includes(r.id + ':' + r.timestamp))].sort((a, b) => b.timestamp - a.timestamp).slice(0, 30)
   const select = (entry: Recent) => { setFeatured(old => { if (old?.id !== entry.id) setPrevious(old); return entry }) }
   const active = featured && (featured.item || history.some(r => r.id === featured.id) || services.some(s => s.id === featured.service.id)) ? featured : recent[0] ?? (services[0] ? { id: services[0].id, service: services[0], title: services[0].name, timestamp: 0 } : undefined)

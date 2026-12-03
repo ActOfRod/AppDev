@@ -42,9 +42,13 @@ try {
   await run(`document.querySelector('[data-recent^="jellyfin:"]').click()`); await wait(`!!document.querySelector('.detail-hero')`)
   assert.ok((await run(`document.querySelector('.detail-hero .title-logo')?.alt || document.querySelector('.detail-hero').innerText`)).includes('Valve Test AVC'))
   await click('Launcher'); await wait(`!!document.querySelector('.service-tile')`)
+  const dismissal = `jellyfin:${session.serverId}:${session.userId}:${movie.Id}:${Date.parse(movie.UserData.LastPlayedDate)}`
+  await run(`localStorage.setItem('valvefin.recent.hidden',${JSON.stringify(JSON.stringify([dismissal]))})`)
   await click('Launcher settings'); await click('Remember what I watch in services: On')
   assert.equal(await run(`fixtureHistory.remember`), false)
   await click('Clear watch history'); assert.equal(await run(`fixtureHistory.entries.length`), 0)
+  assert.equal(await run(`localStorage.getItem('valvefin.recent.hidden')`), JSON.stringify([dismissal]))
+  console.log('PASS clearing service history preserves Jellyfin recent dismissals in local storage')
   await click('Check playback capabilities'); await wait(`document.body.innerText.includes('GPU fixture unavailable')`)
   await run(`window.failCapabilities=false`); await click('Check playback capabilities'); await wait(`document.querySelector('.capabilities').innerText.includes('HDCP 2.2: output-restricted')`)
   assert.equal(await run(`[...document.querySelectorAll('.capabilities dl>div')].find(d=>d.textContent.includes('HW_SECURE_ALL')).querySelector('dd').textContent`), 'Not accepted')
