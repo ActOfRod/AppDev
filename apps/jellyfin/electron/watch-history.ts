@@ -1,6 +1,39 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
+import { lookup } from 'node:dns/promises'
+import { get } from 'node:https'
+import { BlockList, isIP } from 'node:net'
+
+const privateAddresses = new BlockList()
+for (const [address, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) privateAddresses.addSubnet(address, prefix, 'ipv4')
+for (const [address, prefix] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) privateAddresses.addSubnet(address, prefix, 'ipv6')
+const globalIPv6 = new BlockList()
+globalIPv6.addSubnet('2000::', 3, 'ipv6')
+export function publicArtworkAddress(address: string) {
+  const family = isIP(address)
+  return family === 4 ? !privateAddresses.check(address, 'ipv4') : family === 6 && !address.includes('%') && globalIPv6.check(address, 'ipv6') && !privateAddresses.check(address, 'ipv6')
+}
+async function artworkBytes(url: URL) {
+  if (url.protocol !== 'https:' || url.username || url.password) throw Error('Unsafe artwork URL')
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const family = isIP(host)
+  const addresses = family ? [{ address: host, family }] : await lookup(host, { all: true, verbatim: true })
+  if (!addresses.length || addresses.some(value => !publicArtworkAddress(value.address))) throw Error('Non-public artwork host')
+  const address = addresses.find(value => value.family === 4) ?? addresses[0]
+  return new Promise<{ type: string; data: Buffer }>((resolve, reject) => {
+    const request = get({ hostname: address.address, servername: family ? undefined : host, port: url.port || 443, path: url.pathname + url.search, headers: { Host: url.host }, signal: AbortSignal.timeout(8000) }, async response => {
+      try {
+        const type = response.headers['content-type']?.split(';')[0] ?? ''
+        if (response.statusCode !== 200 || !/^image\/(jpeg|png|webp|avif)$/.test(type) || Number(response.headers['content-length']) > 2_000_000) { response.destroy(); throw Error('Invalid artwork response') }
+        const chunks: Buffer[] = []; let size = 0
+        for await (const value of response) { const chunk = Buffer.from(value); size += chunk.length; if (size > 2_000_000) { response.destroy(); throw Error('Artwork too large') } chunks.push(chunk) }
+        resolve({ type, data: Buffer.concat(chunks) })
+      } catch (error) { reject(error) }
+    })
+    request.on('error', reject)
+  })
+}
 
 export type WatchEntry = { id: string; serviceId: string; serviceName: string; title: string; url: string; timestamp: number; progress?: number; duration?: number; artwork?: string }
 export type WatchState = { remember: boolean; entries: WatchEntry[] }
@@ -71,17 +104,11 @@ export class WatchHistory {
     if (typeof data.artwork !== 'string' || data.artwork.length > 4096 || entry.artwork) return
     try {
       const art = new URL(data.artwork, url)
-      if (art.protocol !== 'https:' && !(art.protocol === 'http:' && art.origin === new URL(url).origin) || art.username || art.password) return
-      const response = await fetch(art, { signal: AbortSignal.timeout(8000), redirect: 'error', credentials: 'omit' })
-      const type = response.headers.get('content-type')?.split(';')[0] ?? ''
-      if (!response.ok || !/^image\/(jpeg|png|webp|avif)$/.test(type) || Number(response.headers.get('content-length')) > 2_000_000) return
-      const reader = response.body?.getReader(); if (!reader) return
-      const chunks: Uint8Array[] = []; let size = 0
-      while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 2_000_000) { await reader.cancel(); return } chunks.push(value) }
+      const { type, data: bytes } = await artworkBytes(art)
       if (!this.remember || generation !== this.generation || !this.entries.includes(entry)) return
       const filename = createHash('sha256').update(art.href).digest('hex')
       mkdirSync(this.directory, { recursive: true, mode: 0o700 })
-      writeFileSync(path.join(this.directory, filename), JSON.stringify({ type, data: Buffer.concat(chunks).toString('base64') }), { mode: 0o600 })
+      writeFileSync(path.join(this.directory, filename), JSON.stringify({ type, data: bytes.toString('base64') }), { mode: 0o600 })
       entry.artwork = filename; this.save()
     } catch { /* recording never depends on remote artwork */ }
   }
