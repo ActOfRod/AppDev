@@ -7,6 +7,14 @@ import type { KeyboardSettings } from './keyboard'
 installKeyboard(false)
 
 contextBridge.exposeInMainWorld('jellyfinDesktop', {
+  capabilities: () => ipcRenderer.invoke('playback:capabilities'),
+  history: {
+    state: () => ipcRenderer.invoke('history:command', 'state'),
+    configure: (remember: boolean) => ipcRenderer.invoke('history:command', 'configure', remember),
+    clear: () => ipcRenderer.invoke('history:command', 'clear'),
+    remove: (id: string) => ipcRenderer.invoke('history:command', 'remove', id),
+    subscribe: (callback: () => void) => { const listener = () => callback(); ipcRenderer.on('history:changed', listener); return () => ipcRenderer.removeListener('history:changed', listener) },
+  },
   keyboard: {
     state: () => ipcRenderer.invoke('keyboard:command', 'state') as Promise<KeyboardSettings>,
     configure: (value: Partial<Pick<KeyboardSettings, 'guard' | 'diagnostics'>>) => ipcRenderer.invoke('keyboard:command', 'configure', value) as Promise<KeyboardSettings>,

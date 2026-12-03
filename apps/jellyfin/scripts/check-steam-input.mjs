@@ -89,6 +89,7 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
     if (name === 'electron') return electron
     if (name === './steam-overlay') return { steamOverlaySwitches }
     if (name === './keyboard') return { KeyboardLog: class { snapshot() { return { guard: true, diagnostics: false } } } }
+    if (name === './watch-history') return { WatchHistory: class {} }
     if (name === './services') return { Services: class { resize() {} }, registerServices() {} }
     if (name === './updates') return { ClientUpdates: class { constructor(options) { updateOptions = options } async initialize() {} snapshot() { return { automatic: false } } } }
     if (name === 'node:child_process') return { execFile: (file, args, options, callback) => { assert.equal(file, 'tasklist.exe'); assert.deepEqual([...args], ['/FO', 'CSV', '/NH']); assert.equal(options.windowsHide, true); callback(null, '"ValveFin.exe","100"\r\n"active-setup.exe","200"\r\n') }, spawn: (file, args) => { launches.push({ file, args: [...args] }); return { unref() {}, once(name, callback) { if (name === 'spawn') callback() } } } }
@@ -128,7 +129,7 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
   assert.equal(window.options.fullscreen, gameMode)
   assert.equal(window.options.alwaysOnTop ?? false, false)
   assert.equal(window.options.kiosk ?? false, false)
-  assert.equal(window.options.webPreferences.backgroundThrottling ?? true, platform !== 'win32')
+  assert.equal(window.options.webPreferences.backgroundThrottling, false)
   if (platform === 'win32') {
     assert.equal(window.options.frame, false)
     assert.equal(window.options.fullscreenable, false)

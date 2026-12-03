@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerSaveBlocker, screen, shell, webContents } from 'electron'
+import { app, BrowserWindow, components, ipcMain, powerSaveBlocker, screen, shell, webContents } from 'electron'
 import path from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
@@ -8,6 +8,7 @@ import { steamOverlaySwitches } from './steam-overlay'
 import { ClientUpdates } from './updates'
 import { Services, registerServices } from './services'
 import { KeyboardLog } from './keyboard'
+import { WatchHistory } from './watch-history'
 
 for (const flag of steamOverlaySwitches(process.platform)) app.commandLine.appendSwitch(flag)
 if (process.platform === 'win32') {
@@ -108,6 +109,35 @@ try { desktopState = JSON.parse(readFileSync(stateFile, 'utf8')) } catch { /* fi
 function saveDesktopState() { try { writeFileSync(stateFile, JSON.stringify(desktopState)) } catch { /* read-only profile */ } }
 const keyboard = new KeyboardLog(app.getPath('userData'), process.env, [...process.argv.filter(arg => arg.startsWith('--')).map(arg => arg.split('=')[0]), ...steamOverlaySwitches(process.platform).map(flag => '--' + flag), ...['enable-features', 'disable-features'].map(flag => '--' + flag + '=' + app.commandLine.getSwitchValue(flag))], app.commandLine.getSwitchValue('ozone-platform'))
 const keyboardView = (contents: Electron.WebContents | null) => contents === mainWindow?.webContents ? 'root' : services?.keyboardView(contents) ?? 'none'
+const history = new WatchHistory(app.getPath('userData'))
+function trustedLauncher(event: Electron.IpcMainInvokeEvent) {
+  if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return false
+  try { const source = event.senderFrame.url; return VITE_DEV_SERVER_URL ? new URL(source).origin === new URL(VITE_DEV_SERVER_URL).origin : source.split(/[?#]/)[0] === pathToFileURL(path.join(process.env.DIST!, 'index.html')).href } catch { return false }
+}
+ipcMain.on('history:playback', (event, value: unknown) => {
+  const service = services?.snapshot().service
+  if (!service || event.senderFrame !== event.sender.mainFrame || services?.keyboardView(event.sender) !== 'service' || !event.sender.session.isPersistent()) return
+  void history.record(service, event.senderFrame.url, value).then(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('history:changed') }).catch(() => undefined)
+})
+ipcMain.handle('history:command', (event, command: unknown, value: unknown) => {
+  if (!trustedLauncher(event)) throw Error('Unauthorized history request')
+  if (command === 'state') return history.snapshot()
+  if (!mainWindow?.isFocused()) throw Error('Activate ValveFin before changing history')
+  if (command === 'configure') return history.configure(value)
+  if (command === 'clear') return history.clear()
+  if (command === 'remove') return history.remove(value)
+  throw Error('Invalid history command')
+})
+ipcMain.handle('playback:capabilities', async (event) => {
+  if (!trustedLauncher(event)) throw Error('Unauthorized capabilities request')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try { await Promise.race([components.whenReady(), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Widevine initialization timed out. Check your connection.')), 15000) })]) } finally { clearTimeout(timer) }
+  const cdm = Object.values(components.status()).find(component => /widevine/i.test(component.title ?? ''))
+  let vmpSigned = false
+  try { vmpSigned = app.isPackaged && JSON.parse(readFileSync(path.join(process.resourcesPath, 'valvefin-vmp.json'), 'utf8')).signed === true } catch { /* unsigned or development build */ }
+  const service = webContents.getAllWebContents().find(contents => services?.keyboardView(contents) === 'service')
+  return { widevine: cdm?.version || 'Unavailable', hardwareDecode: app.getGPUFeatureStatus().video_decode || 'Unknown', vmpSigned, scaleFactor: mainWindow ? screen.getDisplayMatching(mainWindow.getBounds()).scaleFactor : 1, serviceZoom: service?.getZoomFactor() ?? 1, flags: app.commandLine.getSwitchValue('enable-features') }
+})
 ipcMain.on('keyboard:config', (event) => { event.returnValue = keyboardView(event.sender) !== 'none' ? keyboard.snapshot() : null })
 ipcMain.on('keyboard:event', (event, value: unknown) => { if (event.senderFrame === event.sender.mainFrame) keyboard.event(keyboardView(event.sender), keyboardView(webContents.getFocusedWebContents()), value) })
 ipcMain.handle('keyboard:command', async (event, command: unknown, value: unknown) => {
@@ -156,7 +186,8 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       autoplayPolicy: 'no-user-gesture-required',
-      ...(process.platform === 'win32' ? { backgroundThrottling: false, disableHtmlFullscreenWindowResize: true } : {}),
+      backgroundThrottling: false,
+      ...(process.platform === 'win32' ? { disableHtmlFullscreenWindowResize: true } : {}),
     },
   })
   if (process.platform === 'win32' && desktopState.fullscreen !== false) setWindowFullscreen(true)

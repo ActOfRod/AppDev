@@ -87,9 +87,10 @@ export class Services {
       store.setPermissionRequestHandler((_wc, permission, callback) => callback(['fullscreen', 'mediaKeySystem'].includes(permission)))
       store.setPermissionCheckHandler((_wc, permission) => ['fullscreen', 'mediaKeySystem'].includes(permission))
       store.setDevicePermissionHandler(() => false)
-      const view = new WebContentsView({ webPreferences: { session: store, preload: path.join(__dirname, 'service-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', disableHtmlFullscreenWindowResize: true, ...(process.platform === 'win32' ? { backgroundThrottling: false } : {}) } })
+      const view = new WebContentsView({ webPreferences: { session: store, preload: path.join(__dirname, 'service-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', disableHtmlFullscreenWindowResize: true, backgroundThrottling: false } })
       this.view = view; this.window.contentView.addChildView(view); this.resize()
       const wc = view.webContents
+      wc.setZoomFactor(1)
       const popupOrigins = new Map<string, { origin: string }>()
       store.webRequest.onBeforeSendHeaders((details, callback) => {
         const replay = popupOrigins.get(details.url)
@@ -129,7 +130,7 @@ export class Services {
       wc.on('will-navigate', (event, url) => { if (!/^https?:\/\//i.test(url)) event.preventDefault() })
       wc.on('will-redirect', (event, url) => { if (!/^https?:\/\//i.test(url)) event.preventDefault() })
       wc.on('did-navigate', () => this.publish()); wc.on('did-navigate-in-page', () => this.publish())
-      wc.on('did-finish-load', () => { this.virtual = false; this.publish() })
+      wc.on('did-finish-load', () => { wc.setZoomFactor(this.state.zoom); this.virtual = false; this.publish() })
       wc.on('enter-html-full-screen', () => { this.htmlFullscreen = true; this.hideHome() })
       wc.on('leave-html-full-screen', () => { this.htmlFullscreen = false })
       wc.on('media-started-playing', () => { if (this.blocker === null) this.blocker = powerSaveBlocker.start('prevent-display-sleep') })
@@ -256,7 +257,7 @@ export class Services {
     }
     if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
     if (action === 'reload') wc.reload()
-    if (action === 'zoom-in' || action === 'zoom-out') { this.state.zoom = Math.max(0.5, Math.min(2, this.state.zoom + (action === 'zoom-in' ? 0.1 : -0.1))); wc.setZoomFactor(this.state.zoom); this.paintCursor() }
+    if (action === 'zoom-in' || action === 'zoom-out') { this.state.zoom = Math.max(1, Math.min(2, this.state.zoom + (action === 'zoom-in' ? 0.1 : -0.1))); wc.setZoomFactor(this.state.zoom); this.paintCursor() }
     if (action === 'cursor') { this.state.cursor = !this.state.cursor; this.virtual = this.state.cursor; this.paintCursor() }
     if (action === 'sign-out') { await wc.session.clearStorageData(); await wc.session.clearCache(); await wc.session.clearAuthCache(); wc.navigationHistory.clear(); await wc.loadURL(this.state.service!.url) }
     if (action === 'exit') app.quit()
