@@ -8,10 +8,10 @@ export function useLiveItem(initial: JellyfinItem) {
   useEffect(() => { const update = (e: Event) => { const next = (e as CustomEvent<JellyfinItem>).detail; if (next.Id === initial.Id) set(next) }; window.addEventListener('valvefin:item', update); return () => window.removeEventListener('valvefin:item', update) }, [initial.Id])
   return item
 }
-export function Card({ session, item: initial, open, home = false }: { session: JellyfinSession; item: JellyfinItem; open: (i: JellyfinItem) => void; home?: boolean }) {
+export function Card({ session, item: initial, open, home = false, landscape = false }: { session: JellyfinSession; item: JellyfinItem; open: (i: JellyfinItem) => void; home?: boolean; landscape?: boolean }) {
   const item = useLiveItem(initial)
   const episode = home && item.Type === 'Episode' ? episodeCard(session, item) : null
-  const images = episode?.images ?? [itemImageUrl(session, item, { maxWidth: 400 })].filter((url): url is string => !!url)
+  const images = episode?.images ?? [...(landscape ? [itemImageUrl(session, item, { type: 'Backdrop', maxWidth: 960 }), itemImageUrl(session, item, { type: 'Thumb', maxWidth: 960 })] : []), itemImageUrl(session, item, { maxWidth: 800 })].filter((url): url is string => !!url)
   const [failed, setFailed] = useState<string[]>([])
   const image = images.find((url) => !failed.includes(url))
   return <button className="poster-card" data-focus-key={item.Id} data-item={JSON.stringify(item)} aria-label={item.Name} onClick={() => open(item)} onContextMenu={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('valvefin:context', { detail: item })) }}>
@@ -20,7 +20,8 @@ export function Card({ session, item: initial, open, home = false }: { session: 
   </button>
 }
 export function Row({ title, session, items, open, home = false }: { title: string; session: JellyfinSession; items: JellyfinItem[]; open: (i: JellyfinItem) => void; home?: boolean }) {
-  return <section className="section"><h2>{title}</h2>{items.length ? <div className={`rail${home && items.every((item) => item.Type === 'Episode') ? ' episode-rail' : ''}`}>{items.map((i) => <Card key={i.Id} session={session} item={i} open={open} home={home} />)}</div> : <p className="muted">Nothing here yet.</p>}</section>
+  const landscape = items.every(item => item.Type === 'Episode') || (home && ['Continue Watching', 'Next Up'].includes(title))
+  return <section className="section"><h2>{title}</h2>{items.length ? <div className={`rail${landscape ? ' episode-rail' : ''}`}>{items.map((i) => <Card key={i.Id} session={session} item={i} open={open} home={home} landscape={landscape} />)}</div> : <p className="muted">Nothing here yet.</p>}</section>
 }
 export function KeyboardDialog({ label, initial, done, close, secret = false }: { label: string; initial: string; done: (s: string) => void; close: () => void; secret?: boolean }) {
   const [value, set] = useState(initial)
