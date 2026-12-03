@@ -24,9 +24,9 @@ import './liveTv.css'
 type BrowseView = { screen: 'home' | 'search' | 'favorites' | 'settings' | 'music' } | { screen: 'library'; library: JellyfinItem; returnTo?: BrowseView } | { screen: 'detail'; item: JellyfinItem; returnTo: BrowseView }
 type View = BrowseView | { screen: 'live'; item: LiveItem; channels: LiveItem[]; returnTo: BrowseView } | { screen: 'login' } | { screen: 'player'; item: JellyfinItem; start?: number; source?: string; tracks?: Pick<PlaybackOptions, 'audioStreamIndex' | 'subtitleStreamIndex'>; returnTo: BrowseView }
 
-export default function App({ launcher }: { launcher?: () => void } = {}) {
+export default function App({ launcher, initialItem }: { launcher?: () => void; initialItem?: JellyfinItem } = {}) {
   const [session, setSession] = useState(loadSession)
-  const [view, setView] = useState<View>(() => loadSession() ? { screen: 'home' } : { screen: 'login' })
+  const [view, setView] = useState<View>(() => loadSession() ? initialItem ? { screen: 'detail', item: initialItem, returnTo: { screen: 'home' } } : { screen: 'home' } : { screen: 'login' })
   const [libraries, setLibraries] = useState<JellyfinItem[]>([])
   const [message, setMessage] = useState('')
   const [context, setContext] = useState<JellyfinItem | null>(null)

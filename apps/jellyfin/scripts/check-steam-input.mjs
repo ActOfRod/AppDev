@@ -59,6 +59,8 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
   let updateOptions, launches = [], quits = 0, relaunched
   let window, focus = 0, rendererFocus = 0, focused = true, nativeFullscreenCalls = 0, flashes = 0, minimized = 0, closed = 0, maximized = false
   const modes = []
+  const recordings = []
+  let serviceContents
   let bounds = { x: 120, y: 80, width: 1280, height: 720 }, nativeFullscreen = false
   const displayBounds = { x: 1920, y: 0, width: 1920, height: 1080 }
   const changes = []
@@ -89,7 +91,8 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
     if (name === 'electron') return electron
     if (name === './steam-overlay') return { steamOverlaySwitches }
     if (name === './keyboard') return { KeyboardLog: class { snapshot() { return { guard: true, diagnostics: false } } } }
-    if (name === './services') return { Services: class { resize() {} }, registerServices() {} }
+    if (name === './watch-history') return { WatchHistory: class { record(...values) { recordings.push(values); return Promise.resolve() } } }
+    if (name === './services') return { Services: class { resize() {} snapshot() { return { service: { id: 'netflix', name: 'Netflix' } } } keyboardView(sender) { return sender === serviceContents ? 'service' : undefined } }, registerServices() {} }
     if (name === './updates') return { ClientUpdates: class { constructor(options) { updateOptions = options } async initialize() {} snapshot() { return { automatic: false } } } }
     if (name === 'node:child_process') return { execFile: (file, args, options, callback) => { assert.equal(file, 'tasklist.exe'); assert.deepEqual([...args], ['/FO', 'CSV', '/NH']); assert.equal(options.windowsHide, true); callback(null, '"ValveFin.exe","100"\r\n"active-setup.exe","200"\r\n') }, spawn: (file, args) => { launches.push({ file, args: [...args] }); return { unref() {}, once(name, callback) { if (name === 'spawn') callback() } } } }
     if (name === 'node:path') return path
@@ -100,6 +103,17 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
   } })
   await Promise.resolve()
   window.webContents.mainFrame = { url: 'file:///dist/index.html' }
+  serviceContents = { mainFrame: { url: 'https://service.test/watch/1' }, session: { isPersistent: () => true } }
+  const playback = handlers.get('history:playback'), metadata = { title: 'Film' }
+  playback({ sender: serviceContents, senderFrame: { url: 'https://service.test/iframe' } }, metadata)
+  playback({ sender: serviceContents }, metadata)
+  playback({ sender: window.webContents, senderFrame: window.webContents.mainFrame }, metadata)
+  serviceContents.session.isPersistent = () => false
+  playback({ sender: serviceContents, senderFrame: serviceContents.mainFrame }, metadata)
+  assert.equal(recordings.length, 0)
+  serviceContents.session.isPersistent = () => true
+  playback({ sender: serviceContents, senderFrame: serviceContents.mainFrame }, metadata)
+  assert.equal(recordings.length, 1); assert.equal(recordings[0][1], serviceContents.mainFrame.url); assert.equal(recordings[0][2], metadata)
   await assert.rejects(handlers.get('keyboard:command')({ sender: {} }, 'configure', { diagnostics: true }), /Unauthorized/)
   await assert.rejects(handlers.get('keyboard:command')({ sender: window.webContents, senderFrame: {} }, 'configure', { diagnostics: true }), /Unauthorized/)
   await assert.rejects(handlers.get('updates:command')({ sender: {} }, 'install'), /Unauthorized/)
@@ -128,7 +142,7 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
   assert.equal(window.options.fullscreen, gameMode)
   assert.equal(window.options.alwaysOnTop ?? false, false)
   assert.equal(window.options.kiosk ?? false, false)
-  assert.equal(window.options.webPreferences.backgroundThrottling ?? true, platform !== 'win32')
+  assert.equal(window.options.webPreferences.backgroundThrottling, false)
   if (platform === 'win32') {
     assert.equal(window.options.frame, false)
     assert.equal(window.options.fullscreenable, false)
@@ -176,6 +190,7 @@ for (const [platform, gameMode, launchFullscreen] of [['win32', false, false], [
     assert.equal(nativeFullscreenCalls, 0)
   }
 }
+console.log('PASS history IPC: only the persistent service main frame records its own URL; iframe, missing-frame, root and non-persistent reports ignored')
 console.log('PASS main dispatch: Windows normal-z-order borderless fullscreen covers the matching display and restores bounds; native/HTML fullscreen disabled; background focus/toggle/relaunch never raise the window; foreground renderer focus only; Linux VA-API/Game Mode retained')
 console.log('PASS Windows retains in-process-gpu/disable-direct-composition; disables renderer/timer/occluded-window backgrounding and CalculateNativeWinOcclusion; preserves existing disabled features; backgroundThrottling=false; Linux unchanged')
 console.log('PASS update IPC rejects foreign senders/subframes/origins and invalid preferences; NSIS uses silent update/force-run flags before quitting; AppImage relaunch keeps launch arguments')

@@ -23,5 +23,5 @@ try {
     assert.ok(match && names.includes(match[2]))
     assert.equal(createHash('sha256').update(await readFile(path.join(directory, match[2]))).digest('hex'), match[1])
   }
-  console.log('PASS actual release-workflow checksum command generates matching SHA-256 lines for all four packaged 0.2.3 assets')
+  console.log(`PASS actual release-workflow checksum command generates matching SHA-256 lines for all four packaged ${version} assets`)
 } finally { await rm(directory, { recursive: true, force: true }) }
