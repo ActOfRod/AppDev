@@ -21,16 +21,20 @@ apps/
 
 | App | Path | Status |
 |-----|------|--------|
-| ValveFin | [`apps/jellyfin`](apps/jellyfin) | v0.2 — Windows portable/NSIS, Linux AppImage/tar.gz |
+| ValveFin | [`apps/jellyfin`](apps/jellyfin) | v0.4 — Windows portable/NSIS, Linux AppImage/tar.gz |
 
 ## ValveFin
 
 Cinematic browsing, paginated libraries/collections, controller search, favorites/watched state, capability-aware playback, subtitles, skip segments, next-episode autoplay, trickplay, background music and saved profiles/Quick Connect. See the [full features and requirements](apps/jellyfin/README.md).
 
-- **Windows:** download `ValveFin-Setup-0.3.3.exe` (recommended for Steam) or portable `ValveFin.exe` from [Releases](https://github.com/ActOfRod/AppDev/releases) when available. Add the installed executable as a non-Steam game; the portable launcher extracts and runs a temporary child process that Steam may not hook. Builds are unsigned unless optional signing credentials are configured.
-- **SteamOS:** Desktop Mode → download `ValveFin-0.3.3-x86_64.AppImage` → Properties → executable (or `chmod +x`) → Add to Steam as a non-Steam game → launch in Game Mode. Prefer a Steam Input **Gamepad** template for full button support (trackpads can remain mouse-mapped); do not force Proton. Without FUSE, add `--appimage-extract-and-run` to launch options. No writable system partition or setuid sandbox setup is needed.
+- **Windows:** download `ValveFin-Setup-0.4.0.exe` (recommended for Steam) or portable `ValveFin.exe` from [Releases](https://github.com/ActOfRod/AppDev/releases) when available. Add the installed executable as a non-Steam game; the portable launcher extracts and runs a temporary child process that Steam may not hook. Builds are unsigned unless optional signing credentials are configured.
+- **SteamOS:** Desktop Mode → download `ValveFin-0.4.0-x86_64.AppImage` → Properties → executable (or `chmod +x`) → Add to Steam as a non-Steam game → launch in Game Mode. Prefer a Steam Input **Gamepad** template for full button support (trackpads can remain mouse-mapped); do not force Proton. Without FUSE, add `--appimage-extract-and-run` to launch options. No writable system partition or setuid sandbox setup is needed.
 
-### ValveFin 0.3.3 launcher
+### ValveFin 0.4.0 launcher
+
+A cinematic, original-art hero follows focused titles and apps, with Recently watched, polished 16:9 app cards and asynchronous Continue in Jellyfin. Service history is local-only, starts after about 20 seconds of video, caches artwork for offline display and keeps the latest 30 titles. Focus shows the platform; A resumes its deep link, Y removes a recent title. Settings can disable recording or clear history. Jellyfin artwork is larger across rows and responsive library grids.
+
+Settings → About → **Playback capabilities** reports Widevine version, accepted robustness levels, HDCP policy, GPU decode availability, display scale/zoom and build VMP signing status. These explain capabilities, not guaranteed Prime/Netflix resolution; provider policy, account, codecs and the HDCP display chain still apply. No DRM bypass or platform spoofing is added.
 
 Service keyboards use Chromium's native delivery only. Root/Home-pill focus recovers to the service, while ValveFin's menu/keyboard owns focus until closed; OSK commits are one-shot. Settings include default-on **Fix doubled typing in services** and opt-in **Log keyboard input (diagnostics)** with password masking and an **Open log folder** button. Native X checks cover focus loss/reactivation and composition-style commits, but the reported SteamOS gamescope-specific doubling remains unconfirmed outside that environment.
 

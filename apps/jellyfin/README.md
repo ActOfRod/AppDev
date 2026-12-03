@@ -1,8 +1,18 @@
-# ValveFin 0.3.3
+# ValveFin 0.4.0
 
 Controller-first media launcher and native Jellyfin client for **Windows and Linux/SteamOS**, designed for Steam Big Picture and Game Mode. Visual language follows [ElegantFin](https://github.com/lscambo13/ElegantFin): dark slate, cinematic backdrops and highly visible white focus borders.
 
 ## Media launcher
+
+The original-art, Google-TV-inspired home has a wordmark/clock/settings top bar, crossfading featured hero and smooth-scrolling **Recently watched**, **Your apps** and **Continue in Jellyfin** rows. Focus or hover previews the title and platform; A opens/resumes, and Y on a recent item removes it locally. Saved-session Jellyfin resume/next-up loads after first paint and stays hidden if the server is unavailable. Jellyfin recent cards open the native Detail screen. Existing theme tokens, tile visibility/order and custom services are retained.
+
+**Remember what I watch in services** defaults on. A visible video playing for about 20 seconds records a cleaned title, deep link, timestamp and readable progress; same-origin iframe videos are supported. History is deduplicated per service/URL/title and pruned to 30. Login/private/sensitive URLs are rejected. Metadata stays in `<userData>/watch-history.json`, with bounded raster artwork cached in `<userData>/watch-artwork` for offline display. Disabling recording preserves old entries; **Clear watch history** removes local service history/artwork, not Jellyfin server state. This is best-effort page metadata, not access to providers' account histories; inaccessible cross-origin players cannot be observed.
+
+Home/detail rails and virtualized library grids use larger cover-filled artwork and viewport/clamped sizing for 720p, 1080p and 4K, targeting about 5–6 landscape cards or 7–8 posters at 1080p.
+
+**Settings → About → Playback capabilities** checks the Widevine CDM version, `SW_SECURE_CRYPTO`, `SW_SECURE_DECODE`, `HW_SECURE_ALL`, HDCP 2.2 policy when supported, GPU video-decode feature status, OS/device scale, service zoom and the build's VMP signing record. Acceptance is not a provider resolution guarantee: CDM/platform security, provider license policy, VMP requirements, subscription, codecs and the complete HDCP output chain determine Prime/Netflix quality. GPU feature status is not proof that an individual stream uses hardware decoding. Linux VA-API flags are process-wide, including service views; service zoom starts at 1× and cannot be reduced below it in ValveFin's controls. No platform spoofing or DRM bypass is added. Gamescope's actual output scale and hardware decode still require testing on the target GPU/display.
+
+After building, `node scripts/check-watch-history.mjs` checks persistence/filtering/deduplication and `node scripts/check-launcher-gtv.mjs` plays a local MP4 in the real service view, checks the 20-second threshold/opt-out/deep links, uses simulated controller Y, probes capabilities/`chrome://gpu` and captures 1920×1080 screenshots in `~/shots/0.4.0/`. It requires ffmpeg, a display and the dedicated local Jellyfin fixture. `--visual-only` reuses its saved history profile for layout checks. With Vite on port 5173 and Chrome CDP on 29229, `node scripts/check-launcher-history-browser.mjs` checks blocked/offline/no-session resume requests, merged recents, native Jellyfin details, history controls and capability errors/retry using a fixture bridge.
 
 ValveFin starts with Jellyfin, Netflix, Prime Video, Disney+, Hulu, Max, YouTube (`youtube.com/tv`) and Add custom service. Brand wordmarks are local text, not downloaded logos. Jellyfin opens the existing native client; its Launcher button returns here, including from login. Launcher settings show/hide/reorder tiles, edit/remove custom services, and choose **Start in: Launcher** (default) or **Jellyfin directly**. Custom services require a name and an HTTP(S) URL; embedded credentials and non-web URLs are rejected.
 
@@ -79,16 +89,16 @@ The portable `ValveFin.exe` is an NSIS launcher: it extracts the app into a temp
 Download from [Releases](https://github.com/ActOfRod/AppDev/releases) when available:
 
 - **ValveFin.exe**: portable; keep it in a permanent, writable folder and run it.
-- **ValveFin-Setup-0.3.3.exe**: optional NSIS installer.
+- **ValveFin-Setup-0.4.0.exe**: optional NSIS installer.
 
 Unsigned builds can trigger SmartScreen. Verify the source/download before choosing **More info → Run anyway**. Add the portable or installed executable with **Steam → Games → Add a Non-Steam Game**, then launch from Big Picture. Preferences live in your user profile, not beside the executable.
 
 ## SteamOS / Steam Deck install
 
-1. Switch to **Desktop Mode** and download **ValveFin-0.3.3-x86_64.AppImage** to a permanent folder, e.g. `~/Applications/`.
+1. Switch to **Desktop Mode** and download **ValveFin-0.4.0-x86_64.AppImage** to a permanent folder, e.g. `~/Applications/`.
 2. Dolphin → Properties → Permissions → **Is executable**, or run:
    ```bash
-   chmod +x ~/Applications/ValveFin-0.3.3-x86_64.AppImage
+   chmod +x ~/Applications/ValveFin-0.4.0-x86_64.AppImage
    ```
 3. Run it once; sign in using the controller keyboard, a physical keyboard or Quick Connect.
 4. Steam → **Add a Non-Steam Game → Browse**, select the AppImage (show all files), and name it ValveFin. **Do not force Proton**: this is a native Linux app.
@@ -104,9 +114,9 @@ Without FUSE, set the Steam shortcut's launch options to:
 --appimage-extract-and-run
 ```
 
-Or run `./ValveFin-0.3.3-x86_64.AppImage --appimage-extract-and-run` in Desktop Mode. No `sudo`, chrome-sandbox permission changes or read-only-root changes are needed.
+Or run `./ValveFin-0.4.0-x86_64.AppImage --appimage-extract-and-run` in Desktop Mode. No `sudo`, chrome-sandbox permission changes or read-only-root changes are needed.
 
-The alternative **ValveFin-0.3.3-x64.tar.gz** contains an unpacked native app. Extract into a writable folder and run `ValveFin`. It uses Chromium's normal Linux sandbox; prefer the AppImage on SteamOS rather than modifying sandbox permissions.
+The alternative **ValveFin-0.4.0-x64.tar.gz** contains an unpacked native app. Extract into a writable folder and run `ValveFin`. It uses Chromium's normal Linux sandbox; prefer the AppImage on SteamOS rather than modifying sandbox permissions.
 
 Linux VA-API decode is enabled where Electron/Mesa/drivers support it; unsupported codecs fall back to software decoding or Jellyfin transcoding. Hardware decode and physical-controller behavior should be checked on the target device.
 
@@ -142,13 +152,19 @@ Build on the matching OS where possible. Windows cross-builds on Linux need Wine
 
 The [Build ValveFin workflow](../../.github/workflows/build-jellyfin-windows.yml) builds on `windows-latest` and `ubuntu-latest` for relevant PRs, main pushes and manual dispatch. Download `valvefin-windows` / `valvefin-linux` workflow artifacts for untagged builds.
 
-Maintainers can publish all four packages by pushing **`valvefin-v0.3.3`** after checking the matching package version. Tag builds validate the version and publish packages plus `SHA256SUMS.txt` only after both platforms succeed. Builds are unsigned unless optional signing credentials are configured. SHA-256 checksums detect corrupt downloads; they are not code signatures.
+Maintainers can publish all four packages by pushing **`valvefin-v0.4.0`** after checking the matching package version. Tag builds validate the version and publish packages plus `SHA256SUMS.txt` only after both platforms succeed. Builds are unsigned unless optional signing credentials are configured. SHA-256 checksums detect corrupt downloads; they are not code signatures.
 
 ## Client updates
 
 Settings → Updates checks stable `valvefin-v*` releases from ActOfRod/AppDev. Startup checks default to On and announce available updates without moving focus; they never download or install automatically. Release notes are paged for gamepad use. Downloads show progress and can be cancelled before installation. Offline and GitHub rate-limit errors are shown in Settings.
 
 Installed Windows NSIS builds download the matching Setup executable, verify SHA-256, then start the silent installer and quit. The installer restarts ValveFin. Linux AppImages download beside the current file, verify SHA-256, mark it executable and atomically replace the same path before relaunch, preserving the Steam shortcut. The AppImage and its containing directory must be writable; symlink targets are refused. Portable Windows, Linux tar/unpacked and development builds only open the release page. Releases without a matching checksums asset cannot be installed in-app. Network, filesystem and installer actions run only in the main process through validated IPC.
+
+## 0.4.0
+
+- Cinematic original-art launcher, platform-badged recent history, asynchronous Jellyfin continuation and larger responsive artwork.
+- Local-only 20-second playback recording with offline artwork, opt-out/clear/remove controls and native Jellyfin detail links.
+- Playback capability diagnostics, service zoom floor and unthrottled renderers; existing Steam overlay flags/repaint, updater and AppImage handling are retained.
 
 ## 0.3.3
 
