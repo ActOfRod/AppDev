@@ -7,12 +7,19 @@ const callbacks = {}, messages = [], module = { exports: {} }
 let clock = 0, scan
 const location = { href: 'https://fixture.test/watch/1' }
 const video = { currentTime: 0, duration: 120, paused: false, ended: false, readyState: 4, poster: '', getBoundingClientRect: () => ({ width: 640, height: 360 }) }
-const document = { title: 'Watch Fixture | Netflix', querySelectorAll: selector => selector === 'video' ? [video] : [], querySelector: () => null }
-vm.runInNewContext(ts.transpileModule(await readFile(new URL('../electron/watch-preload.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
+const iframeVideo = { ...video, get currentTime() { return video.currentTime } }
+const iframe = { contentDocument: { title: 'Iframe Film', querySelectorAll: selector => selector === 'video' ? [iframeVideo] : [], querySelector: () => null } }
+const document = { title: 'Watch Fixture | Netflix', querySelectorAll: selector => selector === 'video' ? [video] : selector === 'iframe' ? [iframe] : [], querySelector: () => null }
+const source = ts.transpileModule(await readFile(new URL('../electron/watch-preload.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+const runtime = {
   exports: module.exports, require: name => { assert.equal(name, 'electron'); return { ipcRenderer: { send: (...args) => messages.push(args) } } },
   window: { addEventListener: (name, callback) => { callbacks[name] = callback } }, document, location,
-  performance: { now: () => clock }, setInterval: callback => { scan = callback },
-})
+  process: { isMainFrame: true }, performance: { now: () => clock }, setInterval: callback => { scan = callback },
+}
+vm.runInNewContext(source, runtime)
+const subframe = { exports: {} }
+vm.runInNewContext(source, { ...runtime, exports: subframe.exports, process: { isMainFrame: false }, window: { addEventListener() { throw Error('Subframes must not observe playback') } } })
+subframe.exports.installWatchHistory()
 module.exports.installWatchHistory(); callbacks.DOMContentLoaded()
 const tick = (seconds, advance = true) => { for (let i = 0; i < seconds; i++) { clock += 1000; if (advance) video.currentTime++; scan() } }
 tick(20); assert.equal(messages.length, 0)
@@ -26,3 +33,4 @@ tick(1); assert.equal(messages.length, 3)
 video.getBoundingClientRect = () => ({ width: 100, height: 50 }); tick(60); assert.equal(messages.length, 3)
 document.querySelectorAll = () => []; tick(60); assert.equal(messages.length, 3)
 console.log('PASS watch preload: real progress threshold, periodic updates, paused/ended/stalled/undersized/empty videos excluded, resume and URL changes reset correctly')
+console.log('PASS watch preload frame isolation: subframes install no observer; main-frame observer ignores same-origin iframe videos and metadata')

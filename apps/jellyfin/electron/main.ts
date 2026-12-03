@@ -116,8 +116,9 @@ function trustedLauncher(event: Electron.IpcMainInvokeEvent) {
 }
 ipcMain.on('history:playback', (event, value: unknown) => {
   const service = services?.snapshot().service
-  if (!service || event.senderFrame !== event.sender.mainFrame || services?.keyboardView(event.sender) !== 'service' || !event.sender.session.isPersistent()) return
-  void history.record(service, event.senderFrame.url, value).then(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('history:changed') }).catch(() => undefined)
+  const frame = event.senderFrame
+  if (!service || !frame || frame !== event.sender.mainFrame || services?.keyboardView(event.sender) !== 'service' || !event.sender.session.isPersistent()) return
+  void history.record(service, frame.url, value).then(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('history:changed') }).catch(() => undefined)
 })
 ipcMain.handle('history:command', (event, command: unknown, value: unknown) => {
   if (!trustedLauncher(event)) throw Error('Unauthorized history request')

@@ -2,12 +2,13 @@
 import { ipcRenderer } from 'electron'
 
 export function installWatchHistory() {
+  if (!process.isMainFrame) return
   const tracked = new WeakMap<HTMLVideoElement, { url: string; time: number; clock: number; played: number; reported: number }>()
-  const documents = (doc: Document): Document[] => [doc, ...Array.from(doc.querySelectorAll('iframe')).flatMap(frame => { try { return frame.contentDocument ? documents(frame.contentDocument) : [] } catch { return [] } })]
   window.addEventListener('DOMContentLoaded', () => {
     setInterval(() => {
       const now = performance.now()
-      for (const doc of documents(document)) for (const video of Array.from(doc.querySelectorAll('video'))) {
+      const doc = document
+      for (const video of Array.from(doc.querySelectorAll('video'))) {
         const url = location.href
         let state = tracked.get(video)
         if (!state || state.url !== url) { state = { url, time: video.currentTime, clock: now, played: 0, reported: 0 }; tracked.set(video, state) }
