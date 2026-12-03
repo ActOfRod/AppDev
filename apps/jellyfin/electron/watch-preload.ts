@@ -15,7 +15,12 @@ export function installWatchHistory() {
         let state = tracked.get(video)
         if (!state || state.url !== url || state.src !== video.currentSrc || state.title !== title || state.pageTitle !== doc.title) { state = { url, src: video.currentSrc, title, pageTitle: doc.title, time: video.currentTime, clock: now, played: 0, reported: 0 }; tracked.set(video, state) }
         const rect = video.getBoundingClientRect()
-        const playing = !video.paused && !video.ended && video.readyState >= 2 && video.currentTime > state.time && rect.width >= 240 && rect.height >= 130
+        let visible = true
+        for (let element: Element | null = video; element; element = element.parentElement) {
+          const style = getComputedStyle(element)
+          if (style.display === 'none' || Number(style.opacity) === 0 || element === video && (style.visibility === 'hidden' || style.visibility === 'collapse')) { visible = false; break }
+        }
+        const playing = visible && !video.paused && !video.ended && video.readyState >= 2 && video.currentTime > state.time && rect.width >= 240 && rect.height >= 130
         if (playing) state.played += Math.min(2000, now - state.clock)
         state.time = video.currentTime; state.clock = now
         if (!playing || state.played < 20000 || state.reported && now - state.reported < 15000) continue
